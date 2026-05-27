@@ -156,6 +156,7 @@ export function TodayPage({
   const isExamDay = date === EXAM_DATE_KEY;
   const showApplicationToggle = isApplicationWindow(date);
   const showFinalPush = isFinalPushDate(date);
+  const todayEffort = effortScore(d, backlogVideos, backlogConcepts);
   const finalPushMessages = {
     "2026-11-23": "Final week begins. Keep the work simple, steady, and clean.",
     "2026-11-24": "Protect your rhythm today. Accuracy matters more than noise.",
@@ -344,7 +345,7 @@ export function TodayPage({
   }
 
   return (
-    <div className="page">
+    <div className="page today-page">
       <div className="page-header">
         <div style={{display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:12}}>
           <div>
@@ -361,6 +362,16 @@ export function TodayPage({
         </div>
       </div>
       <div className="sections">
+        <div className="card today-effort-card">
+          <div className="today-effort-head">
+            <span>Today's effort</span>
+            <strong>{todayEffort}<span>/100</span></strong>
+          </div>
+          <div className="today-effort-track">
+            <div className="today-effort-fill" style={{width:`${todayEffort}%`}} />
+          </div>
+        </div>
+
         <div>
           <div className="sec-label">Vitals</div>
           <div className="card">
@@ -908,7 +919,7 @@ export function TodayPage({
           />
         )}
 
-        <div style={{
+        <div className="today-save-actions" style={{
           display:"flex", gap:10,
           justifyContent:"center",
           marginTop:8

@@ -45,6 +45,7 @@ export default function Progress() {
   const daysLeft = getDaysLeft()
   const streak = useMemo(() => calcStreak(data), [data])
   const last7 = useMemo(() => getLastNDates(7), [])
+  const last30 = useMemo(() => getLastNDates(30), [])
 
   const totalDays = Object.keys(data).length
   const totalHours = Object.values(data).reduce(
@@ -57,13 +58,118 @@ export default function Progress() {
     { key: 'varc',  label: 'VARC',      done: totals.varcDone,  target: TARGETS.varc  },
     { key: 'lrdi',  label: 'LRDI',      done: totals.lrdiDone,  target: TARGETS.lrdi  },
   ]
+  const totalCompleted = subjects.reduce((sum, s) => sum + s.done, 0)
+  const totalTarget = subjects.reduce((sum, s) => sum + s.target, 0)
+  const overallPct = totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0
+  const effortSeries = last30.map(ds => {
+    const entry = data[ds]
+    const quant = Math.min((entry?.quantDone ?? 0) / 10, 1)
+    const varc = Math.min((entry?.varcDone ?? 0) / 5, 1)
+    const lrdi = Math.min((entry?.lrdiDone ?? 0) / 5, 1)
+    return {
+      date: ds,
+      score: Math.round(((quant + varc + lrdi) / 3) * 100),
+      logged: !!entry,
+    }
+  })
+  const avg = values => values.length
+    ? values.reduce((sum, value) => sum + value, 0) / values.length
+    : 0
+  const previous7Avg = avg(effortSeries.slice(16, 23).map(point => point.score))
+  const last7Avg = avg(effortSeries.slice(23).map(point => point.score))
+  const isTrendingUp = last7Avg > previous7Avg
+  const avg30 = Math.round(avg(effortSeries.map(point => point.score)))
+  const best30 = Math.max(0, ...effortSeries.map(point => point.score))
+  const logged30 = effortSeries.filter(point => point.logged).length
+  const chartW = 320
+  const chartH = 112
+  const chartPoints = effortSeries.map((point, index) => ({
+    x: (index / Math.max(effortSeries.length - 1, 1)) * chartW,
+    y: chartH - (point.score / 100) * chartH,
+  }))
+  const chartLine = chartPoints.map((point, index) =>
+    `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`
+  ).join(' ')
+  const chartArea = chartPoints.length
+    ? `${chartLine} L ${chartW} ${chartH} L 0 ${chartH} Z`
+    : ''
+  const formatAxisLabel = ds => {
+    const d = parseDateStr(ds)
+    return `${d.getDate()}/${d.getMonth() + 1}`
+  }
 
   return (
     <div className="progress-page">
+      <header className="progress-mobile-header" hidden>
+        <div>
+          <h1>Scoreboard</h1>
+          <p>CAT 2026 target</p>
+        </div>
+        <span>{daysLeft} days</span>
+      </header>
+
       <h1 className="scoreboard-title">SCOREBOARD</h1>
 
+      <section className="pg-card progress-mobile-effort-card" hidden>
+        <div className="mobile-effort-head">
+          <span>Overall completion</span>
+          <strong>{overallPct}<small>%</small></strong>
+        </div>
+        <div className="mobile-effort-track">
+          <div className="mobile-effort-fill" style={{ width: `${overallPct}%` }} />
+        </div>
+        <div className="mobile-effort-meta">
+          <span>{streak} day{streak !== 1 ? 's' : ''} streak</span>
+          <span>{totalCompleted.toLocaleString()} problems done</span>
+        </div>
+      </section>
+
+      <section className="pg-card progress-mobile-chart-card" hidden>
+        <div className="mobile-chart-head">
+          <div>
+            <h2>Effort Score</h2>
+            <p>Last 30 days</p>
+          </div>
+          <span>{isTrendingUp ? 'trending up' : 'steady'}</span>
+        </div>
+        <svg className="mobile-effort-chart" viewBox={`0 0 ${chartW} ${chartH}`} preserveAspectRatio="none" aria-label="Effort score last 30 days">
+          <defs>
+            <linearGradient id="progressEffortArea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f97316" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#f97316" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {[25, 50, 75].map(value => {
+            const y = chartH - (value / 100) * chartH
+            return <line key={value} x1="0" y1={y} x2={chartW} y2={y} />
+          })}
+          <path className="mobile-effort-chart-area" d={chartArea} />
+          <path className="mobile-effort-chart-line" d={chartLine} />
+        </svg>
+        <div className="mobile-chart-axis">
+          <span>{formatAxisLabel(last30[0])}</span>
+          <span>{formatAxisLabel(last30[Math.floor(last30.length / 2)])}</span>
+          <span>Today</span>
+        </div>
+      </section>
+
+      <section className="pg-card progress-mobile-journey-card" hidden>
+        <div>
+          <span>Journey Score</span>
+          <strong>{avg30}<small>/100 avg</small></strong>
+        </div>
+        <div>
+          <span>Best</span>
+          <strong>{best30}<small>/100</small></strong>
+        </div>
+        <div>
+          <span>Logged</span>
+          <strong>{logged30}<small>/30</small></strong>
+        </div>
+      </section>
+
       {/* Progress bars */}
-      <section className="pg-card">
+      <section className="pg-card progress-score-card">
         {subjects.map(({ key, label, done, target }) => {
           const pct = Math.min(100, Math.round((done / target) * 100))
           const remaining = Math.max(0, target - done)
@@ -103,7 +209,7 @@ export default function Progress() {
       </section>
 
       {/* This week */}
-      <section className="pg-card">
+      <section className="pg-card week-card">
         <h2 className="pg-section-title">THIS WEEK</h2>
         <div className="week-row">
           {last7.map(ds => {

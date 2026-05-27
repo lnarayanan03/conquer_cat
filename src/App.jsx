@@ -594,6 +594,7 @@ function TodayPage({
   const isExamDay = date === EXAM_DATE_KEY;
   const showApplicationToggle = isApplicationWindow(date);
   const showFinalPush = isFinalPushDate(date);
+  const todayEffort = effortScore(d, backlogVideos, backlogConcepts);
   const finalPushMessages = {
     "2026-11-23": "Final week begins. Keep the work simple, steady, and clean.",
     "2026-11-24": "Protect your rhythm today. Accuracy matters more than noise.",
@@ -782,7 +783,7 @@ function TodayPage({
   }
 
   return (
-    <div className="page">
+    <div className="page today-page">
       <div className="page-header">
         <div style={{display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:12}}>
           <div>
@@ -799,6 +800,16 @@ function TodayPage({
         </div>
       </div>
       <div className="sections">
+        <div className="card today-effort-card">
+          <div className="today-effort-head">
+            <span>Today's effort</span>
+            <strong>{todayEffort}<span>/100</span></strong>
+          </div>
+          <div className="today-effort-track">
+            <div className="today-effort-fill" style={{width:`${todayEffort}%`}} />
+          </div>
+        </div>
+
         <div>
           <div className="sec-label">Vitals</div>
           <div className="card">
@@ -1346,7 +1357,7 @@ function TodayPage({
           />
         )}
 
-        <div style={{
+        <div className="today-save-actions" style={{
           display:"flex", gap:10,
           justifyContent:"center",
           marginTop:8
@@ -3306,6 +3317,21 @@ function CalendarPage({ data, sel, onSel, start, totalDays }) {
     return Math.max(3, Math.min(96, (segmentProgress / totalSegments) * 100));
   }, [calendarData, start, today]);
 
+  const [mobileMonthIdx, setMobileMonthIdx] = useState(() => {
+    const currentMonthKey = today.slice(0, 7);
+    const idx = calendarData.findIndex(m => m.key === currentMonthKey);
+    return idx >= 0 ? idx : 0;
+  });
+
+  useEffect(() => {
+    setMobileMonthIdx(prev => {
+      if (!calendarData.length) return 0;
+      if (prev < 0) return 0;
+      if (prev >= calendarData.length) return calendarData.length - 1;
+      return prev;
+    });
+  }, [calendarData.length]);
+
   // Build SVG path from island DOM positions
   const buildPath = useCallback(() => {
     const container = mapContainerRef.current;
@@ -3396,6 +3422,135 @@ function CalendarPage({ data, sel, onSel, start, totalDays }) {
       setShipPos({ x: pt.x, y: pt.y, flip: ptF.x - ptB.x < 0 });
     } catch(e) {}
   }, [pathState.d, voyagePct]);
+
+  const mobileMonth = calendarData[mobileMonthIdx] || calendarData[0];
+  const mobileDaysLeft = Math.max(0, Math.floor(
+    (new Date(EXAM_DATE_KEY + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000
+  ));
+  const mobileTodayDay = calendarData
+    .flatMap(month => month.cells)
+    .find(day => day?.isToday)?.day || Math.min(totalDays, Math.max(1, Math.round((voyagePct / 100) * totalDays)));
+  const mobileCellClasses = (day) => {
+    if (!day) return "";
+    const status = day.status || "";
+    const states = [];
+    if (status.includes("done")) states.push("met");
+    if (status.includes("partial")) states.push("partial");
+    if (status.includes("app-due")) states.push("cat-app");
+    if (status.includes("final-push")) states.push("push");
+    if (day.isToday) states.push("today");
+    if (sel === day.k) states.push("is-selected");
+    if (states.length === 0) states.push(day.day ? "future" : "empty");
+    return states.join(" ");
+  };
+
+  if (isCompactPhone && mobileMonth) {
+    return (
+      <div className={`cal-page ${voyageMode ? "cal-voyage" : "cal-plain"}`}>
+        <div className="app-bg-paint" />
+        <header className="cal-hero">
+          <div className="cal-hero-toolbar">
+            <button
+              type="button"
+              className={`op-mode-toggle ${voyageMode ? "opm-on" : "opm-off"}`}
+              onClick={toggleVoyageMode}
+              title="Switch calendar skin"
+            >
+              <span className="opm-icon">{voyageMode ? "⚓" : "📅"}</span>
+              <span className="opm-track">
+                <span className="opm-knob" />
+              </span>
+              <span className="opm-label">{voyageMode ? "Voyage" : "Plain"}</span>
+            </button>
+          </div>
+
+          <div className="cal-hero-top">
+            <div>
+              <div className="cal-eyebrow">
+                {voyageMode ? `⚓ THE GRAND LINE · ${mobileMonth.island.toUpperCase()}` : "CALENDAR"}
+              </div>
+              <h1 className="cal-title-new">
+                {voyageMode ? "Voyage to CAT 2026" : "CAT 2026 Progress"}
+              </h1>
+            </div>
+          </div>
+
+          <div className="dday-poster">
+            <div>
+              <div className="dday-label">CAT date</div>
+              <div className="dday-meta">29 Nov · Day {mobileTodayDay} of {totalDays}</div>
+            </div>
+            <div>
+              <div className="dday-number">{mobileDaysLeft}</div>
+              <div className="dday-unit">days left</div>
+            </div>
+          </div>
+        </header>
+
+        <main className="main">
+          <div className="cal-monthnav">
+            <button
+              type="button"
+              onClick={() => setMobileMonthIdx(i => Math.max(0, i - 1))}
+              disabled={mobileMonthIdx <= 0}
+              aria-label="Previous month"
+            >
+              ‹
+            </button>
+            <span>{mobileMonth.label}</span>
+            <button
+              type="button"
+              onClick={() => setMobileMonthIdx(i => Math.min(calendarData.length - 1, i + 1))}
+              disabled={mobileMonthIdx >= calendarData.length - 1}
+              aria-label="Next month"
+            >
+              ›
+            </button>
+          </div>
+
+          <div className={voyageMode ? "sea-v2" : "plain-grid-wrap"}>
+            <div className={voyageMode ? "sea-weekdays-v2" : "plain-weekdays"}>
+              {["S","M","T","W","T","F","S"].map((day, idx) => <span key={`${day}-${idx}`}>{day}</span>)}
+            </div>
+            <div className={voyageMode ? "sea-grid-v2" : "plain-grid"}>
+              {mobileMonth.cells.map((day, idx) => day ? (
+                day.status === "locked"
+                  ? <span
+                      key={day.k}
+                      className={`${voyageMode ? "sea-cell" : "plain-cell"} locked`}
+                    >
+                      <span className="cell-date">{day.dateNum}</span>
+                    </span>
+                  : <button
+                      key={day.k}
+                      type="button"
+                      className={`${voyageMode ? "sea-cell" : "plain-cell"} ${mobileCellClasses(day)}`}
+                      onClick={() => onSel(day.k)}
+                      title={day.day ? `Day ${day.day}` : undefined}
+                    >
+                      {voyageMode && day.isToday && <span className="cell-ship" aria-hidden="true">⛵</span>}
+                      {day.day && <span className="cell-day">D{day.day}</span>}
+                      <span className="cell-date">{day.dateNum}</span>
+                    </button>
+              ) : (
+                <span
+                  key={`blank-${mobileMonth.key}-${idx}`}
+                  className={`${voyageMode ? "sea-cell" : "plain-cell"} is-blank`}
+                />
+              ))}
+            </div>
+            {voyageMode && (
+              <div className="sea-waves" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className={`page calendar-page${voyageMode ? "" : " cal-plain-mode"}`}>
